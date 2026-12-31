@@ -221,7 +221,7 @@ object TrainingPrompts {
         "RAM & Disk" to "free -h && df -h",
         "Memory Files" to "ls -la /root/memory",
         "Install Python" to "apk update && apk add python3 py3-pip curl git",
-        "Torch + CUDA" to "python3 -c "import torch; print('torch:', torch.__version__, 'cuda:', torch.cuda.is_available())"",
+        "Torch + CUDA" to "python3 -c \"import torch; print('torch:', torch.__version__, 'cuda:', torch.cuda.is_available())\"",
         "Unsloth + TRL" to "pip install --upgrade --no-cache-dir unsloth trl peft accelerate bitsandbytes datasets"
     )
 }
