@@ -364,11 +364,11 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
         val snap = _ui.value
         val activeProviders = snap.providers.values.filter { it.isConfigured }
         val connectedApps = snap.connectors.values.filter { it.enabled || it.token.isNotBlank() || it.extraValue.isNotBlank() }
-        val memorySummary = memoryManager.listFiles().joinToString("\n") { f ->
-            "- ${f.name} (${f.content.length} chars)"
+        val memorySummary = memoryManager.loadAll().entries.joinToString("\n") { (name, content) ->
+            "- ${name} (${content.length} chars)"
         }.ifBlank { "- (empty)" }
         val providerSummary = activeProviders.joinToString("\n") { p ->
-            "- ${p.type.displayName}: ${p.models.size} model(s) synced"
+            "- ${p.type.displayName}: ${p.fetchedModels.size} model(s) synced"
         }.ifBlank { "- None configured yet (paste any API key or curl in Terminal/Chat)" }
         val appSummary = connectedApps.joinToString("\n") { c ->
             "- ${c.type.title}: ${c.status}" + (if (c.extraValue.isNotBlank()) " [${c.extraValue}]" else "")
@@ -379,7 +379,7 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("Signed-in Agent Account: ${snap.auth.email.ifBlank { "not signed in" }}")
             appendLine("Active Model A: ${snap.modelA.provider.displayName} / ${snap.modelA.modelId}")
             appendLine("Active Model B: ${snap.modelB.provider.displayName} / ${snap.modelB.modelId}")
-            appendLine("Dual Mode: ${snap.dualMode.name} | Free Fallback: ${snap.freeFallbackEnabled} | Agent Tools: ${snap.autoTools}")
+            appendLine("Dual Mode: ${snap.dualMode.name} | Free Fallback: ${snap.autoFallback} | Agent Tools: ${snap.autoTools}")
             appendLine("Google Drive: ${if (snap.drive.connected) "CONNECTED (${snap.drive.lastSyncLabel})" else "NOT CONNECTED"}")
             appendLine("Live Computer URL: ${snap.lastComputerUrl}")
             appendLine("Chat Messages Stored: ${snap.messages.size}")
@@ -393,7 +393,7 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
             snap.shellHistory.takeLast(5).forEach { s ->
                 appendLine("- [${s.modeLabel} exit=${s.exitCode}] $ ${s.command}")
             }
-        }
+        }.toString()
     }
 
     private fun buildAgentCapabilitiesPrompt(): String {
@@ -712,7 +712,7 @@ Current Live Computer URL: ${snap.lastComputerUrl}
             _ui.update { it.copy(pendingBrowserUrl = url, lastComputerUrl = url) }
         }
         // 5. Direct [[COLAB]] execution hook (runs on Colab Bridge or auto-opens Colab + exports .ipynb)
-        val colabTagRegex = Regex("\[\[COLAB\]\]([\s\S]*?)\[\[/COLAB\]\]")
+        val colabTagRegex = Regex("\\[\\[COLAB\\]\\]([\\s\\S]*?)\\[\\[/COLAB\\]\\]")
         for (match in colabTagRegex.findAll(text)) {
             val code = match.groupValues[1].trim()
             if (code.isEmpty()) continue
@@ -754,7 +754,7 @@ Current Live Computer URL: ${snap.lastComputerUrl}
         }
 
         // 8. App navigation hook [[NAVIGATE]]
-        val navRegex = Regex("\[\[NAVIGATE\]\]\s*([a-zA-Z]+)\s*\[\[/NAVIGATE\]\]")
+        val navRegex = Regex("\\[\\[NAVIGATE\\]\\]\\s*([a-zA-Z]+)\\s*\\[\\[/NAVIGATE\\]\\]")
         navRegex.find(text)?.let { m ->
             when (m.groupValues[1].lowercase()) {
                 "trainer", "chat" -> _ui.update { it.copy(pendingTabIndex = 0) }
