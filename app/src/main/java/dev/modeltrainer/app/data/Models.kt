@@ -220,3 +220,20 @@ object TrainingPrompts {
         "Unsloth + TRL" to "pip install --upgrade --no-cache-dir unsloth trl peft accelerate bitsandbytes datasets"
     )
 }
+
+
+data class ChatSession(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val title: String = "New Chat",
+    val updatedAt: Long = System.currentTimeMillis(),
+    val messages: List<ChatEntry> = emptyList()
+)
+
+data class CustomCodeModel(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val providerId: String,
+    val modelId: String,
+    val baseUrl: String,
+    val apiKey: String,
+    val addedAt: Long = System.currentTimeMillis()
+)

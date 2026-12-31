@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.modeltrainer.app.data.FREE_MODELS_CATALOG
 import dev.modeltrainer.app.data.PERMANENT_MODELS
 import dev.modeltrainer.app.data.ProviderConfig
 import dev.modeltrainer.app.data.ProviderType
@@ -65,6 +66,40 @@ fun SettingsScreen(
                 else -> type.category == selectedCategory
             }
             matchesQuery && matchesCat
+        }
+    }
+
+
+    val matchingModels = remember(search, state.providers) {
+        val q = search.trim()
+        if (q.isBlank()) emptyList()
+        else {
+            val out = mutableListOf<Triple<dev.modeltrainer.app.data.ProviderType, String, String>>()
+            val seen = mutableSetOf<String>()
+            PERMANENT_MODELS.forEach { pm ->
+                if (pm.displayName.contains(q, true) || pm.modelId.contains(q, true) || pm.provider.displayName.contains(q, true)) {
+                    if (seen.add("${pm.provider.id}:${pm.modelId}")) out.add(Triple(pm.provider, pm.modelId, "Pinned"))
+                }
+            }
+            FREE_MODELS_CATALOG.forEach { fm ->
+                if (fm.label.contains(q, true) || fm.modelId.contains(q, true) || fm.provider.displayName.contains(q, true)) {
+                    if (seen.add("${fm.provider.id}:${fm.modelId}")) out.add(Triple(fm.provider, fm.modelId, "Free"))
+                }
+            }
+            state.customCodeModels.forEach { cm ->
+                val prov = ProviderType.entries.firstOrNull { it.id == cm.providerId } ?: ProviderType.CUSTOM
+                if (cm.modelId.contains(q, true) || prov.displayName.contains(q, true)) {
+                    if (seen.add("${prov.id}:${cm.modelId}")) out.add(Triple(prov, cm.modelId, "Pasted"))
+                }
+            }
+            state.providers.forEach { (type, cfg) ->
+                cfg.fetchedModels.forEach { id ->
+                    if (id.contains(q, true) || type.displayName.contains(q, true)) {
+                        if (seen.add("${type.id}:$id")) out.add(Triple(type, id, "Synced"))
+                    }
+                }
+            }
+            out.take(40)
         }
     }
 
@@ -223,6 +258,97 @@ fun SettingsScreen(
             }
         }
 
+        if (state.customCodeModels.isNotEmpty()) {
+            item {
+                Text(
+                    text = "PASTED CODE MODELS (${state.customCodeModels.size})",
+                    color = VioletAccent,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.8.sp
+                )
+            }
+            items(state.customCodeModels, key = { "cm_${it.id}" }) { cm ->
+                val prov = ProviderType.entries.firstOrNull { it.id == cm.providerId } ?: ProviderType.CUSTOM
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = SlateCard),
+                    border = BorderStroke(1.dp, VioletAccent.copy(0.55f)),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(cm.modelId, color = TextPrimary, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            Text("${prov.displayName} · ${cm.baseUrl}", color = TextMuted, fontSize = 10.sp)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Button(
+                                onClick = { vm.selectCustomCodeModel(true, cm) },
+                                colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = androidx.compose.ui.graphics.Color.White),
+                                shape = RoundedCornerShape(8.dp)
+                            ) { Text("A", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                            Button(
+                                onClick = { vm.selectCustomCodeModel(false, cm) },
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldOk, contentColor = androidx.compose.ui.graphics.Color.White),
+                                shape = RoundedCornerShape(8.dp)
+                            ) { Text("B", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { vm.deleteCustomCodeModel(cm.id) },
+                                border = BorderStroke(1.dp, RoseErr)
+                            ) { Text("×", fontSize = 11.sp, color = RoseErr, fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (matchingModels.isNotEmpty()) {
+            item {
+                Text(
+                    text = "MATCHING MODELS (${matchingModels.size})",
+                    color = CyanPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.8.sp
+                )
+            }
+            items(matchingModels, key = { "mm_${it.first.id}_${it.second}" }) { (prov, modelId, tag) ->
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = SlateCard),
+                    border = BorderStroke(1.dp, CyanPrimary.copy(0.45f)),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(modelId, color = TextPrimary, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            Text("${prov.displayName} · $tag", color = TextMuted, fontSize = 10.sp)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Button(
+                                onClick = { vm.updateModelSlot(true, prov, modelId) },
+                                colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = androidx.compose.ui.graphics.Color.White),
+                                shape = RoundedCornerShape(8.dp)
+                            ) { Text("A", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                            Button(
+                                onClick = { vm.updateModelSlot(false, prov, modelId) },
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldOk, contentColor = androidx.compose.ui.graphics.Color.White),
+                                shape = RoundedCornerShape(8.dp)
+                            ) { Text("B", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                }
+            }
+        }
+
         items(filteredProviders, key = { it.id }) { type ->
             val cfg = state.providers[type] ?: ProviderConfig(type)
             ProviderCard(
@@ -236,6 +362,7 @@ fun SettingsScreen(
                 onUpdateAccount = { vm.updateProviderField(type, accountId = it) },
                 onUpdateUrl = { vm.updateProviderField(type, baseUrl = it) },
                 onFetch = { vm.fetchModels(type) },
+                onRemove = { vm.removeProvider(type) },
                 onPickA = { vm.updateModelSlot(true, type, it) },
                 onPickB = { vm.updateModelSlot(false, type, it) }
             )
@@ -290,6 +417,7 @@ private fun ProviderCard(
     onUpdateAccount: (String) -> Unit,
     onUpdateUrl: (String) -> Unit,
     onFetch: () -> Unit,
+    onRemove: () -> Unit,
     onPickA: (String) -> Unit,
     onPickB: (String) -> Unit
 ) {
@@ -309,12 +437,22 @@ private fun ProviderCard(
                     Text(config.type.displayName, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Text(config.type.category, color = TextMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                 }
-                Button(
-                    onClick = onFetch,
-                    enabled = !isFetching,
-                    colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = androidx.compose.ui.graphics.Color.White)
-                ) {
-                    Text(if (isFetching) "..." else "Fetch", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (config.isConfigured || config.fetchedModels.isNotEmpty() || config.apiKey.isNotBlank()) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = onRemove,
+                            border = BorderStroke(1.dp, RoseErr)
+                        ) {
+                            Text("Remove", fontSize = 11.sp, color = RoseErr, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Button(
+                        onClick = onFetch,
+                        enabled = !isFetching,
+                        colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = androidx.compose.ui.graphics.Color.White)
+                    ) {
+                        Text(if (isFetching) "..." else "Fetch", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 

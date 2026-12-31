@@ -12,8 +12,8 @@ android {
         applicationId = "dev.modeltrainer.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 10
-        versionName = "10.0.0"
+        versionCode = 13
+        versionName = "13.0.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

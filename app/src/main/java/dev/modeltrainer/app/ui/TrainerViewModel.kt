@@ -59,6 +59,9 @@ data class TrainerUiState(
     val systemPrompt: String = "",
     val temperature: Float = 0.15f,
     val messages: List<ChatEntry> = emptyList(),
+    val chatSessions: List<ChatSession> = emptyList(),
+    val customCodeModels: List<CustomCodeModel> = emptyList(),
+    val activeSessionId: String = java.util.UUID.randomUUID().toString(),
     val shellHistory: List<ShellEntry> = emptyList(),
     val useAlpineSandbox: Boolean = true,
     val alpineReady: Boolean = false,
@@ -172,28 +175,32 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
                 updateProviderField(d.provider, apiKey = d.apiKey, baseUrl = effectiveUrl)
                 val baseCfg = _ui.value.providers[d.provider] ?: ProviderConfig(d.provider)
                 val cfg = baseCfg.copy(apiKey = d.apiKey, baseUrl = effectiveUrl ?: baseCfg.baseUrl)
-                // If the pasted code/curl specifies an exact model, keep ONLY that model (do not pull other models).
+                // Save pasted code snippet model into its OWN separate list (NOT polluting provider list!)
                 if (!d.suggestedModel.isNullOrBlank()) {
                     val exactModel = d.suggestedModel.trim()
-                    val updated = cfg.copy(
-                        apiKey = d.apiKey,
-                        fetchedModels = listOf(exactModel),
-                        statusMessage = "Exact model locked: $exactModel"
+                    val customEntry = CustomCodeModel(
+                        providerId = d.provider.id,
+                        modelId = exactModel,
+                        baseUrl = effectiveUrl ?: cfg.baseUrl,
+                        apiKey = d.apiKey
                     )
-                    prefs.saveProvider(updated)
+                    val nextCustom = (listOf(customEntry) + _ui.value.customCodeModels.filterNot {
+                        it.modelId == exactModel && it.providerId == d.provider.id
+                    }).take(50)
+                    prefs.saveCustomCodeModels(nextCustom)
                     updateModelSlot(true, d.provider, exactModel)
                     _ui.update { st ->
                         val log = ShellEntry(
-                            command = "auto-fetch ${d.provider.id} (exact)",
-                            output = "Detected ${d.provider.displayName} key & exact model only:\n$exactModel",
+                            command = "custom-model ${d.provider.id}",
+                            output = "Saved exact model to Pasted Code Models list (separate from provider):\n$exactModel",
                             exitCode = 0,
                             elapsedMs = 0L,
-                            modeLabel = "EXACT MODEL"
+                            modeLabel = "SAVED MODEL"
                         )
                         st.copy(
-                            providers = st.providers + (d.provider to updated),
+                            customCodeModels = nextCustom,
                             shellHistory = listOf(log) + st.shellHistory,
-                            statusLine = "${d.provider.displayName}: $exactModel (exact only)"
+                            statusLine = "Saved to Pasted Models: $exactModel"
                         )
                     }
                     return@forEach
@@ -309,6 +316,115 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+
+
+    private fun makeSessionTitle(msgs: List<ChatEntry>): String {
+        val firstUser = msgs.firstOrNull { it.role == "user" }?.content?.trim()
+        return if (!firstUser.isNullOrBlank()) firstUser.replace("\n", " ").take(38) else "Saved Chat"
+    }
+
+    private fun archiveCurrentChatIfNeeded(state: TrainerUiState): List<ChatSession> {
+        val hasReal = state.messages.any { it.role == "user" || it.role.startsWith("model_") }
+        if (!hasReal) return state.chatSessions
+        val updatedSession = ChatSession(
+            id = state.activeSessionId,
+            title = makeSessionTitle(state.messages),
+            updatedAt = System.currentTimeMillis(),
+            messages = state.messages
+        )
+        return (listOf(updatedSession) + state.chatSessions.filterNot { it.id == state.activeSessionId }).take(40)
+    }
+
+    fun newChat() {
+        val snap = _ui.value
+        val archived = archiveCurrentChatIfNeeded(snap)
+        prefs.saveChatSessions(archived)
+        val fresh = listOf(
+            ChatEntry(
+                role = "system",
+                badge = "NEW CHAT",
+                content = "Ready. Type a task, attach files/images, or open Linux Sandbox below."
+            )
+        )
+        prefs.saveChatHistory(fresh)
+        _ui.update {
+            it.copy(
+                chatSessions = archived,
+                activeSessionId = java.util.UUID.randomUUID().toString(),
+                messages = fresh,
+                statusLine = "New chat started (${archived.size} saved)"
+            )
+        }
+    }
+
+    fun switchChat(sessionId: String) {
+        val snap = _ui.value
+        val target = snap.chatSessions.firstOrNull { it.id == sessionId } ?: return
+        val archived = archiveCurrentChatIfNeeded(snap)
+        prefs.saveChatSessions(archived)
+        prefs.saveChatHistory(target.messages)
+        _ui.update {
+            it.copy(
+                chatSessions = archived,
+                activeSessionId = target.id,
+                messages = target.messages,
+                statusLine = "Opened: ${target.title}"
+            )
+        }
+    }
+
+    fun deleteChat(sessionId: String) {
+        val updated = _ui.value.chatSessions.filterNot { it.id == sessionId }
+        prefs.saveChatSessions(updated)
+        _ui.update { it.copy(chatSessions = updated, statusLine = "Chat deleted") }
+    }
+
+    private fun shortenError(raw: String?): String {
+        if (raw.isNullOrBlank()) return "Request failed."
+        val flat = raw.replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim()
+        return when {
+            flat.contains("401") || flat.contains("invalid", ignoreCase = true) && flat.contains("key", ignoreCase = true) -> "Invalid API key (HTTP 401)"
+            flat.contains("403") -> "Access denied (HTTP 403)"
+            flat.contains("404") -> "Model or URL not found (HTTP 404)"
+            flat.contains("429") || flat.contains("rate limit", ignoreCase = true) -> "Rate limit reached (HTTP 429)"
+            flat.contains("timeout", ignoreCase = true) || flat.contains("timed out", ignoreCase = true) -> "Timed out — check network or provider"
+            flat.contains("ECONNREFUSED") || flat.contains("Failed to connect", ignoreCase = true) -> "Connection refused — check URL/key"
+            flat.contains("No configured provider", ignoreCase = true) -> "Add an API key in Models tab first"
+            else -> if (flat.length > 105) flat.take(102) + "..." else flat
+        }
+    }
+
+
+
+    fun deleteCustomCodeModel(id: String) {
+        val next = _ui.value.customCodeModels.filterNot { it.id == id }
+        prefs.saveCustomCodeModels(next)
+        _ui.update { it.copy(customCodeModels = next, statusLine = "Removed pasted code model") }
+    }
+
+    fun selectCustomCodeModel(isSlotA: Boolean, item: CustomCodeModel) {
+        val prov = ProviderType.entries.firstOrNull { it.id == item.providerId } ?: ProviderType.CUSTOM
+        updateProviderField(prov, apiKey = item.apiKey, baseUrl = item.baseUrl)
+        updateModelSlot(isSlotA, prov, item.modelId)
+    }
+
+    fun removeProvider(type: ProviderType) {
+        prefs.clearProvider(type)
+        val blank = ProviderConfig(type = type, statusMessage = "Removed")
+        _ui.update { st ->
+            val nextA = if (st.modelA.provider == type) ModelSlot(ProviderType.NVIDIA, "qwen/qwen2.5-coder-32b-instruct") else st.modelA
+            val nextB = if (st.modelB.provider == type) ModelSlot(ProviderType.GROQ, "deepseek-r1-distill-llama-70b") else st.modelB
+            prefs.saveSlot("slot_a", nextA)
+            prefs.saveSlot("slot_b", nextB)
+            st.copy(
+                providers = st.providers + (type to blank),
+                modelA = nextA,
+                modelB = nextB,
+                statusLine = "Removed ${type.displayName}"
+            )
+        }
+        autoSyncIfConnected()
+    }
 
     fun scanAppNow() {
         appendMessage(ChatEntry(role = "tool", badge = "FULL APP SCAN", content = buildFullAppScanReport()))
@@ -669,7 +785,7 @@ Current Live Computer URL: ${snap.lastComputerUrl}
                 res.onSuccess { out ->
                     appendMessage(ChatEntry(role = "tool", badge = "COLAB GPU EXECUTED", content = out.take(2200)))
                 }.onFailure { err ->
-                    appendMessage(ChatEntry(role = "tool", badge = "COLAB BRIDGE ERROR", content = err.message ?: "Failed"))
+                    appendMessage(ChatEntry(role = "tool", badge = "COLAB BRIDGE ERROR", content = shortenError(err.message)))
                 }
             }
         }
@@ -722,7 +838,7 @@ Current Live Computer URL: ${snap.lastComputerUrl}
                 res.onSuccess { out ->
                     appendMessage(ChatEntry(role = "tool", badge = "COLAB SESSION EXECUTED", content = out.take(2200)))
                 }.onFailure { err ->
-                    appendMessage(ChatEntry(role = "tool", badge = "COLAB BRIDGE ERROR", content = err.message ?: "Failed"))
+                    appendMessage(ChatEntry(role = "tool", badge = "COLAB BRIDGE ERROR", content = shortenError(err.message)))
                 }
             } else {
                 val nbJson = colabExecutor.buildNotebookJson("model_trainer_job.ipynb", code)
@@ -800,11 +916,11 @@ Current Live Computer URL: ${snap.lastComputerUrl}
                             appendMessage(ChatEntry(role = "model_a", badge = "A · $badge", content = txt, latencyMs = ms))
                             processAutonomousTools(txt)
                         },
-                        onFailure = { err -> appendMessage(ChatEntry(role = "system", badge = "MODEL A ERROR", content = err.message ?: "Failed")) }
+                        onFailure = { err -> appendMessage(ChatEntry(role = "system", badge = "MODEL A ERROR", content = shortenError(err.message))) }
                     )
                     rB.fold(
                         onSuccess = { (txt, ms, badge) -> appendMessage(ChatEntry(role = "model_b", badge = "B · $badge", content = txt, latencyMs = ms)) },
-                        onFailure = { err -> appendMessage(ChatEntry(role = "system", badge = "MODEL B ERROR", content = err.message ?: "Failed")) }
+                        onFailure = { err -> appendMessage(ChatEntry(role = "system", badge = "MODEL B ERROR", content = shortenError(err.message))) }
                     )
                     _ui.update { it.copy(isGenerating = false, statusLine = "Parallel complete") }
                 }
@@ -815,14 +931,14 @@ Current Live Computer URL: ${snap.lastComputerUrl}
                             appendMessage(ChatEntry(role = "model_a", badge = "A · $badge", content = txt, latencyMs = ms))
                             processAutonomousTools(txt)
                         },
-                        onFailure = { err -> appendMessage(ChatEntry(role = "system", badge = "MODEL A ERROR", content = err.message ?: "Failed")) }
+                        onFailure = { err -> appendMessage(ChatEntry(role = "system", badge = "MODEL A ERROR", content = shortenError(err.message))) }
                     )
                     _ui.update { it.copy(isGenerating = false, statusLine = "Ready") }
                 }
                 DualMode.VERIFY -> {
                     val rA = runCatching { callWithFallback(snap.modelA, sysA, history, snap.temperature, imageUrls) }
                     val (txtA, msA, badgeA) = rA.getOrElse { err ->
-                        appendMessage(ChatEntry(role = "system", badge = "MODEL A ERROR", content = err.message ?: "Failed"))
+                        appendMessage(ChatEntry(role = "system", badge = "MODEL A ERROR", content = shortenError(err.message)))
                         _ui.update { it.copy(isGenerating = false, statusLine = "Model A error") }
                         return@launch
                     }
