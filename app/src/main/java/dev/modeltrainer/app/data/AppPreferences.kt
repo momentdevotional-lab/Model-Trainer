@@ -2,9 +2,10 @@ package dev.modeltrainer.app.data
 
 import android.content.Context
 import org.json.JSONArray
+import org.json.JSONObject
 
 class AppPreferences(context: Context) {
-    private val prefs = context.getSharedPreferences("model_trainer_prefs_v2", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("model_trainer_prefs_v6", Context.MODE_PRIVATE)
 
     fun loadProvider(type: ProviderType): ProviderConfig {
         val key = prefs.getString("${type.id}_api_key", "") ?: ""
@@ -33,6 +34,53 @@ class AppPreferences(context: Context) {
             .putString("${config.type.id}_base_url", config.baseUrl.trim().ifEmpty { config.type.defaultBaseUrl })
             .putString("${config.type.id}_models", arr.toString())
             .apply()
+    }
+
+    fun loadChatHistory(): List<ChatEntry> {
+        val raw = prefs.getString("chat_history", "[]") ?: "[]"
+        return runCatching {
+            val arr = JSONArray(raw)
+            List(arr.length()) { idx ->
+                val obj = arr.getJSONObject(idx)
+                ChatEntry(
+                    id = obj.optLong("id", System.nanoTime() + idx),
+                    role = obj.optString("role", "system"),
+                    badge = obj.optString("badge", ""),
+                    content = obj.optString("content", ""),
+                    latencyMs = obj.optLong("latencyMs", 0L)
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveChatHistory(messages: List<ChatEntry>) {
+        val arr = JSONArray()
+        messages.takeLast(120).forEach { m ->
+            arr.put(
+                JSONObject()
+                    .put("id", m.id)
+                    .put("role", m.role)
+                    .put("badge", m.badge)
+                    .put("content", m.content)
+                    .put("latencyMs", m.latencyMs)
+            )
+        }
+        prefs.edit().putString("chat_history", arr.toString()).apply()
+    }
+
+    fun loadDrivePopupDismissed(): Boolean = prefs.getBoolean("drive_popup_dismissed", false)
+    fun saveDrivePopupDismissed(dismissed: Boolean) {
+        prefs.edit().putBoolean("drive_popup_dismissed", dismissed).apply()
+    }
+
+    fun loadAutoTools(): Boolean = prefs.getBoolean("auto_tools", true)
+    fun saveAutoTools(enabled: Boolean) {
+        prefs.edit().putBoolean("auto_tools", enabled).apply()
+    }
+
+    fun loadAutoFallback(): Boolean = prefs.getBoolean("auto_fallback", true)
+    fun saveAutoFallback(enabled: Boolean) {
+        prefs.edit().putBoolean("auto_fallback", enabled).apply()
     }
 
     fun loadDualMode(): DualMode {

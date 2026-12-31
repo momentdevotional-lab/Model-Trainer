@@ -89,7 +89,7 @@ class ProviderClient {
         config: ProviderConfig,
         modelId: String,
         systemPrompt: String,
-        userMessage: String,
+        conversation: List<Pair<String, String>>,
         temperature: Float = 0.15f,
         maxTokens: Int = 2048
     ): Result<Pair<String, Long>> = withContext(Dispatchers.IO) {
@@ -104,18 +104,22 @@ class ProviderClient {
                     require(config.apiKey.isNotBlank()) { "Cloudflare API Token missing." }
                     Triple(
                         "$base/accounts/${config.accountId.trim()}/ai/v1/chat/completions",
-                        buildOpenAiPayload(modelId, systemPrompt, userMessage, temperature, maxTokens),
+                        buildOpenAiPayload(modelId, systemPrompt, conversation, temperature, maxTokens),
                         false
                     )
                 }
                 ProviderProtocol.ANTHROPIC -> {
                     require(config.apiKey.isNotBlank()) { "Anthropic API key missing." }
+                    val msgs = JSONArray()
+                    conversation.forEach { (r, c) ->
+                        msgs.put(JSONObject().put("role", if (r == "assistant") "assistant" else "user").put("content", c))
+                    }
                     val obj = JSONObject()
                         .put("model", modelId.trim())
                         .put("max_tokens", maxTokens)
                         .put("temperature", temperature.toDouble())
                         .put("system", systemPrompt)
-                        .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", userMessage)))
+                        .put("messages", msgs)
                     Triple("$base/messages", obj, true)
                 }
                 ProviderProtocol.OPENAI_COMPAT -> {
@@ -124,7 +128,7 @@ class ProviderClient {
                     }
                     Triple(
                         "$base/chat/completions",
-                        buildOpenAiPayload(modelId, systemPrompt, userMessage, temperature, maxTokens),
+                        buildOpenAiPayload(modelId, systemPrompt, conversation, temperature, maxTokens),
                         false
                     )
                 }
@@ -144,7 +148,7 @@ class ProviderClient {
             http.newCall(reqBuilder.build()).execute().use { resp ->
                 val bodyStr = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
-                    error("HTTP ${resp.code}: ${bodyStr.take(280)}")
+                    error("HTTP ${resp.code}: ${bodyStr.take(260)}")
                 }
                 val root = JSONObject(bodyStr)
                 val text = if (isAnthropic) {
@@ -170,13 +174,14 @@ class ProviderClient {
     private fun buildOpenAiPayload(
         modelId: String,
         systemPrompt: String,
-        userMessage: String,
+        conversation: List<Pair<String, String>>,
         temperature: Float,
         maxTokens: Int
     ): JSONObject {
-        val messages = JSONArray()
-            .put(JSONObject().put("role", "system").put("content", systemPrompt))
-            .put(JSONObject().put("role", "user").put("content", userMessage))
+        val messages = JSONArray().put(JSONObject().put("role", "system").put("content", systemPrompt))
+        conversation.forEach { (role, content) ->
+            messages.put(JSONObject().put("role", role).put("content", content))
+        }
         return JSONObject()
             .put("model", modelId.trim())
             .put("messages", messages)

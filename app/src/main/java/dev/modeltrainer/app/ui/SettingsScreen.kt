@@ -75,19 +75,32 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Column {
-                Text(
-                    text = "PROVIDERS (${ProviderType.entries.size}) & DRIVE",
-                    color = TextPrimary,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    letterSpacing = 0.8.sp
-                )
-                Text(
-                    text = "No creator login · optional Google Drive auto-transfer",
-                    color = TextMuted,
-                    fontSize = 12.sp
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "MODELS & PROVIDERS",
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        letterSpacing = 0.8.sp
+                    )
+                    Text(
+                        text = "${ProviderType.entries.size} providers · auto-saved + Drive sync",
+                        color = TextMuted,
+                        fontSize = 11.sp
+                    )
+                }
+                Button(
+                    onClick = { vm.syncAllConfiguredModels() },
+                    enabled = !state.isSyncingAllModels,
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldOk, contentColor = ObsidianBg)
+                ) {
+                    Text(if (state.isSyncingAllModels) "Syncing..." else "Sync All", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
 
@@ -95,7 +108,7 @@ fun SettingsScreen(
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = SlateCard),
-                border = BorderStroke(1.dp, if (state.drive.connected) EmeraldOk.copy(0.6f) else AmberWarn.copy(0.5f)),
+                border = BorderStroke(1.dp, if (state.drive.connected) EmeraldOk.copy(0.7f) else AmberWarn.copy(0.7f)),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -112,11 +125,7 @@ fun SettingsScreen(
                             fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace
                         )
-                        Text(
-                            text = state.drive.lastSyncLabel,
-                            color = TextMuted,
-                            fontSize = 11.sp
-                        )
+                        Text(state.drive.lastSyncLabel, color = TextMuted, fontSize = 11.sp)
                     }
                     Button(
                         onClick = onOpenDrivePopup,
@@ -135,7 +144,7 @@ fun SettingsScreen(
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = SlateCard),
-                border = BorderStroke(1.dp, CyanPrimary.copy(alpha = 0.4f)),
+                border = BorderStroke(1.dp, CyanPrimary.copy(alpha = 0.6f)),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -179,7 +188,6 @@ fun SettingsScreen(
             }
         }
 
-        // Search & Filter Bar
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -207,7 +215,7 @@ fun SettingsScreen(
                             selected = selectedCategory == cat,
                             onClick = { selectedCategory = cat },
                             label = { Text(cat, fontSize = 11.sp) },
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = BlueAccent, selectedLabelColor = ObsidianBg)
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = VioletAccent, selectedLabelColor = ObsidianBg)
                         )
                     }
                 }
@@ -218,6 +226,10 @@ fun SettingsScreen(
             val cfg = state.providers[type] ?: ProviderConfig(type)
             ProviderCard(
                 config = cfg,
+                selectedA = state.modelA.provider == type,
+                selectedAModel = state.modelA.modelId,
+                selectedB = state.modelB.provider == type,
+                selectedBModel = state.modelB.modelId,
                 isFetching = state.isFetchingProvider == type,
                 onUpdateKey = { vm.updateProviderField(type, apiKey = it) },
                 onUpdateAccount = { vm.updateProviderField(type, accountId = it) },
@@ -268,6 +280,10 @@ fun SettingsScreen(
 @Composable
 private fun ProviderCard(
     config: ProviderConfig,
+    selectedA: Boolean,
+    selectedAModel: String,
+    selectedB: Boolean,
+    selectedBModel: String,
     isFetching: Boolean,
     onUpdateKey: (String) -> Unit,
     onUpdateAccount: (String) -> Unit,
@@ -278,7 +294,7 @@ private fun ProviderCard(
 ) {
     Card(
         colors = CardDefaults.cardColors(containerColor = SlateCard),
-        border = BorderStroke(1.dp, if (config.isConfigured) EmeraldOk.copy(0.45f) else BorderSubtle),
+        border = BorderStroke(1.dp, if (config.isConfigured) EmeraldOk.copy(0.75f) else BorderSubtle),
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -295,7 +311,7 @@ private fun ProviderCard(
                 Button(
                     onClick = onFetch,
                     enabled = !isFetching,
-                    colors = ButtonDefaults.buttonColors(containerColor = BlueAccent, contentColor = ObsidianBg)
+                    colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = ObsidianBg)
                 ) {
                     Text(if (isFetching) "..." else "Fetch", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
@@ -364,14 +380,24 @@ private fun ProviderCard(
             }
 
             if (config.fetchedModels.isNotEmpty()) {
-                Text("Models (tap to assign A or B):", color = TextMuted, fontSize = 10.sp)
+                Text("Synced Models (${config.fetchedModels.size}):", color = TextMuted, fontSize = 10.sp)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    config.fetchedModels.take(40).forEach { modelId ->
-                        FilterChip(selected = false, onClick = { onPickA(modelId) }, label = { Text("A: $modelId", fontSize = 10.sp) })
-                        FilterChip(selected = false, onClick = { onPickB(modelId) }, label = { Text("B: $modelId", fontSize = 10.sp) })
+                    config.fetchedModels.take(60).forEach { modelId ->
+                        FilterChip(
+                            selected = selectedA && selectedAModel == modelId,
+                            onClick = { onPickA(modelId) },
+                            label = { Text("A: $modelId", fontSize = 10.sp) },
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = CyanPrimary, selectedLabelColor = ObsidianBg)
+                        )
+                        FilterChip(
+                            selected = selectedB && selectedBModel == modelId,
+                            onClick = { onPickB(modelId) },
+                            label = { Text("B: $modelId", fontSize = 10.sp) },
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = EmeraldOk, selectedLabelColor = ObsidianBg)
+                        )
                     }
                 }
             }
