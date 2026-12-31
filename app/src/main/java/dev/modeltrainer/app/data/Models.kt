@@ -189,7 +189,7 @@ object TrainingPrompts {
     val SHELL_SNIPPETS = listOf(
         "GPU Info" to "nvidia-smi",
         "RAM & Disk" to "free -h && df -h",
-        "Torch + CUDA" to "python3 -c "import torch; print('torch:', torch.__version__, 'cuda:', torch.cuda.is_available())"",
+        "Torch + CUDA" to "python3 -c \"import torch; print('torch:', torch.__version__, 'cuda:', torch.cuda.is_available())\"",
         "Drive Mount" to "from google.colab import drive\ndrive.mount('/content/drive')",
         "Unsloth + TRL" to "pip install --upgrade --no-cache-dir unsloth trl peft accelerate bitsandbytes datasets",
         "HF Login" to "pip install -q huggingface_hub && huggingface-cli login",

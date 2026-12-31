@@ -447,10 +447,10 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     val code = process.waitFor()
                     activeShellProcess = null
-                    ShellEntry(cmd, sb.toString().ifBlank { "(no output)" }, code, System.currentTimeMillis() - started, modeLabel)
+                    ShellEntry(command = cmd, output = sb.toString().ifBlank { "(no output)" }, exitCode = code, elapsedMs = System.currentTimeMillis() - started, modeLabel = modeLabel)
                 }.getOrElse { err ->
                     activeShellProcess = null
-                    ShellEntry(cmd, "Execution error: ${err.message}", -1, System.currentTimeMillis() - started, modeLabel)
+                    ShellEntry(command = cmd, output = "Execution error: ${err.message}", exitCode = -1, elapsedMs = System.currentTimeMillis() - started, modeLabel = modeLabel)
                 }
             }
             _ui.update {
