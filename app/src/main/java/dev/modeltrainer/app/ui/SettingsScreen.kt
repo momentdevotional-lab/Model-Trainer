@@ -78,8 +78,10 @@ fun SettingsScreen(
             val out = mutableListOf<Triple<dev.modeltrainer.app.data.ProviderType, String, String>>()
             val seen = mutableSetOf<String>()
             PERMANENT_MODELS.forEach { pm ->
-                if (pm.displayName.contains(q, true) || pm.modelId.contains(q, true) || pm.provider.displayName.contains(q, true)) {
-                    if (seen.add("${pm.provider.id}:${pm.modelId}")) out.add(Triple(pm.provider, pm.modelId, "Pinned"))
+                if (pm.title.contains(q, true) || pm.roleHint.contains(q, true) || pm.defaultByProvider.any { (prov, mid) -> prov.displayName.contains(q, true) || mid.contains(q, true) }) {
+                    pm.defaultByProvider.forEach { (prov, mid) ->
+                        if (seen.add("${prov.id}:$mid")) out.add(Triple(prov, mid, "Pinned"))
+                    }
                 }
             }
             FREE_MODELS_CATALOG.forEach { fm ->

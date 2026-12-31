@@ -414,8 +414,8 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
         prefs.clearProvider(type)
         val blank = ProviderConfig(type = type, statusMessage = "Removed")
         _ui.update { st ->
-            val nextA = if (st.modelA.provider == type) ModelSlot(ProviderType.NVIDIA, "qwen/qwen2.5-coder-32b-instruct") else st.modelA
-            val nextB = if (st.modelB.provider == type) ModelSlot(ProviderType.GROQ, "deepseek-r1-distill-llama-70b") else st.modelB
+            val nextA = if (st.modelA.provider == type) ModelSlot("Model A · Implementer", ProviderType.NVIDIA, "qwen/qwen2.5-coder-32b-instruct") else st.modelA
+            val nextB = if (st.modelB.provider == type) ModelSlot("Model B · Verifier", ProviderType.GROQ, "deepseek-r1-distill-llama-70b") else st.modelB
             prefs.saveSlot("slot_a", nextA)
             prefs.saveSlot("slot_b", nextB)
             st.copy(
