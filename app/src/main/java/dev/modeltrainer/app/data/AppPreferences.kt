@@ -132,12 +132,11 @@ class AppPreferences(context: Context) {
                             val mo = msgsArr.optJSONObject(j) ?: continue
                             add(
                                 ChatEntry(
-                                    id = mo.optString("id"),
+                                    id = mo.optLong("id", System.nanoTime()),
                                     role = mo.optString("role"),
                                     badge = mo.optString("badge"),
                                     content = mo.optString("content"),
-                                    latencyMs = mo.optLong("latencyMs", 0L),
-                                    timestamp = mo.optLong("timestamp", 0L)
+                                    latencyMs = mo.optLong("latencyMs", 0L)
                                 )
                             )
                         }
@@ -167,7 +166,6 @@ class AppPreferences(context: Context) {
                         .put("badge", m.badge)
                         .put("content", m.content)
                         .put("latencyMs", m.latencyMs)
-                        .put("timestamp", m.timestamp)
                 )
             }
             arr.put(

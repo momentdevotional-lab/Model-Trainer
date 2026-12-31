@@ -9,6 +9,8 @@ import dev.modeltrainer.app.data.AppPreferences
 import dev.modeltrainer.app.data.AuthState
 import dev.modeltrainer.app.data.ChatAttachment
 import dev.modeltrainer.app.data.ChatEntry
+import dev.modeltrainer.app.data.ChatSession
+import dev.modeltrainer.app.data.CustomCodeModel
 import dev.modeltrainer.app.data.ColabExecutor
 import dev.modeltrainer.app.data.ConnectorClient
 import dev.modeltrainer.app.data.ConnectorConfig

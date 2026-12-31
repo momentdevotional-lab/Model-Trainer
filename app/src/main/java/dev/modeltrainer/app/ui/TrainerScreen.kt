@@ -260,8 +260,8 @@ fun TrainerScreen(
                             )
                         }
                         FilterChip(
-                            selected = state.freeFallbackEnabled,
-                            onClick = { vm.setAutoFallback(!state.freeFallbackEnabled) },
+                            selected = state.autoFallback,
+                            onClick = { vm.setAutoFallback(!state.autoFallback) },
                             label = { Text("Free Fallback", fontSize = 10.sp) },
                             colors = FilterChipDefaults.filterChipColors(selectedContainerColor = VioletAccent, selectedLabelColor = Color.White)
                         )
