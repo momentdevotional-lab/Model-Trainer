@@ -57,7 +57,8 @@ fun SettingsScreen(
             val cfg = state.providers[type] ?: ProviderConfig(type)
             val matchesQuery = search.isBlank() ||
                 type.displayName.contains(search, ignoreCase = true) ||
-                type.defaultBaseUrl.contains(search, ignoreCase = true)
+                type.defaultBaseUrl.contains(search, ignoreCase = true) ||
+                cfg.fetchedModels.any { it.contains(search, ignoreCase = true) }
             val matchesCat = when (selectedCategory) {
                 "All" -> true
                 "Configured" -> cfg.isConfigured
@@ -97,7 +98,7 @@ fun SettingsScreen(
                 Button(
                     onClick = { vm.syncAllConfiguredModels() },
                     enabled = !state.isSyncingAllModels,
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldOk, contentColor = ObsidianBg)
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldOk, contentColor = androidx.compose.ui.graphics.Color.White)
                 ) {
                     Text(if (state.isSyncingAllModels) "Syncing..." else "Sync All", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
@@ -131,7 +132,7 @@ fun SettingsScreen(
                         onClick = onOpenDrivePopup,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (state.drive.connected) EmeraldOk else CyanPrimary,
-                            contentColor = ObsidianBg
+                            contentColor = androidx.compose.ui.graphics.Color.White
                         )
                     ) {
                         Text(if (state.drive.connected) "Manage" else "Connect", fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -311,7 +312,7 @@ private fun ProviderCard(
                 Button(
                     onClick = onFetch,
                     enabled = !isFetching,
-                    colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = ObsidianBg)
+                    colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = androidx.compose.ui.graphics.Color.White)
                 ) {
                     Text(if (isFetching) "..." else "Fetch", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }

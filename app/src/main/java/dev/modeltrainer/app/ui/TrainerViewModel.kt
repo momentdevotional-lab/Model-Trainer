@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import dev.modeltrainer.app.data.AlpineSandboxManager
 import dev.modeltrainer.app.data.AppPreferences
 import dev.modeltrainer.app.data.AuthState
+import dev.modeltrainer.app.data.ChatAttachment
 import dev.modeltrainer.app.data.ChatEntry
 import dev.modeltrainer.app.data.ColabExecutor
 import dev.modeltrainer.app.data.ConnectorClient
@@ -65,6 +66,10 @@ data class TrainerUiState(
     val drive: DriveSyncState = DriveSyncState(),
     val showDrivePopup: Boolean = false,
     val pendingBrowserUrl: String? = null,
+    val lastComputerUrl: String = "https://colab.research.google.com",
+    val connectorSyncSummary: String = "Link Google Drive, Colab, GitHub, Hugging Face, Kaggle, W&B & MCP",
+    val pendingTabIndex: Int? = null,
+    val pendingOpenMemory: Boolean = false,
     val isGenerating: Boolean = false,
     val isSyncingAllModels: Boolean = false,
     val isFetchingProvider: ProviderType? = null,
@@ -167,8 +172,31 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
                 updateProviderField(d.provider, apiKey = d.apiKey, baseUrl = effectiveUrl)
                 val baseCfg = _ui.value.providers[d.provider] ?: ProviderConfig(d.provider)
                 val cfg = baseCfg.copy(apiKey = d.apiKey, baseUrl = effectiveUrl ?: baseCfg.baseUrl)
+                // If the pasted code/curl specifies an exact model, keep ONLY that model (do not pull other models).
                 if (!d.suggestedModel.isNullOrBlank()) {
-                    updateModelSlot(true, d.provider, d.suggestedModel)
+                    val exactModel = d.suggestedModel.trim()
+                    val updated = cfg.copy(
+                        apiKey = d.apiKey,
+                        fetchedModels = listOf(exactModel),
+                        statusMessage = "Exact model locked: $exactModel"
+                    )
+                    prefs.saveProvider(updated)
+                    updateModelSlot(true, d.provider, exactModel)
+                    _ui.update { st ->
+                        val log = ShellEntry(
+                            command = "auto-fetch ${d.provider.id} (exact)",
+                            output = "Detected ${d.provider.displayName} key & exact model only:\n$exactModel",
+                            exitCode = 0,
+                            elapsedMs = 0L,
+                            modeLabel = "EXACT MODEL"
+                        )
+                        st.copy(
+                            providers = st.providers + (d.provider to updated),
+                            shellHistory = listOf(log) + st.shellHistory,
+                            statusLine = "${d.provider.displayName}: $exactModel (exact only)"
+                        )
+                    }
+                    return@forEach
                 }
                 _ui.update { it.copy(statusLine = "Auto-detected ${d.provider.displayName} key → fetching models...") }
                 client.fetchModels(cfg)
@@ -212,6 +240,10 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
             prefs.saveChatHistory(updated)
             state.copy(messages = updated)
         }
+    }
+
+    fun consumePendingNavigation() {
+        _ui.update { it.copy(pendingTabIndex = null, pendingOpenMemory = false) }
     }
 
     fun consumePendingBrowserUrl() {
@@ -275,6 +307,113 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
         }
+    }
+
+
+    fun scanAppNow() {
+        appendMessage(ChatEntry(role = "tool", badge = "FULL APP SCAN", content = buildFullAppScanReport()))
+    }
+
+    fun syncAllConnectors() {
+        viewModelScope.launch {
+            _ui.update { it.copy(connectorSyncSummary = "Syncing all connected apps...", statusLine = "Syncing connected apps...") }
+            val current = _ui.value.connectors
+            var okCount = 0
+            var failCount = 0
+            val updates = mutableMapOf<ConnectorType, ConnectorConfig>()
+
+            for (type in ConnectorType.entries) {
+                val cfg = current[type] ?: ConnectorConfig(type)
+                val hasData = cfg.token.isNotBlank() || cfg.extraValue.isNotBlank()
+                if (!hasData && !cfg.enabled) {
+                    updates[type] = cfg
+                    continue
+                }
+                val res = connectorClient.testConnector(cfg)
+                res.onSuccess { msg ->
+                    okCount++
+                    updates[type] = cfg.copy(enabled = true, isTesting = false, status = msg)
+                }.onFailure { err ->
+                    failCount++
+                    updates[type] = cfg.copy(isTesting = false, status = "Error: ${err.message}")
+                }
+            }
+
+            val driveConnected = _ui.value.drive.connected
+            if (driveConnected) {
+                okCount++
+                autoSyncIfConnected()
+            }
+
+            val summary = if (okCount == 0 && failCount == 0) {
+                "No apps configured yet — add a token or URL below."
+            } else {
+                "Synced $okCount app(s)" + (if (failCount > 0) " · $failCount failed" else "")
+            }
+            _ui.update {
+                it.copy(
+                    connectors = it.connectors + updates,
+                    connectorSyncSummary = summary,
+                    statusLine = summary
+                )
+            }
+        }
+    }
+
+    private fun buildFullAppScanReport(): String {
+        val snap = _ui.value
+        val activeProviders = snap.providers.values.filter { it.isConfigured }
+        val connectedApps = snap.connectors.values.filter { it.enabled || it.token.isNotBlank() || it.extraValue.isNotBlank() }
+        val memorySummary = memoryManager.listFiles().joinToString("\n") { f ->
+            "- ${f.name} (${f.content.length} chars)"
+        }.ifBlank { "- (empty)" }
+        val providerSummary = activeProviders.joinToString("\n") { p ->
+            "- ${p.type.displayName}: ${p.models.size} model(s) synced"
+        }.ifBlank { "- None configured yet (paste any API key or curl in Terminal/Chat)" }
+        val appSummary = connectedApps.joinToString("\n") { c ->
+            "- ${c.type.title}: ${c.status}" + (if (c.extraValue.isNotBlank()) " [${c.extraValue}]" else "")
+        }.ifBlank { "- No external connectors configured yet" }
+        return buildString {
+            appendLine("=== FULL MODEL TRAINER APP SCAN ===")
+            appendLine("Theme: Pure White Light Theme (v9.0)")
+            appendLine("Signed-in Agent Account: ${snap.auth.email.ifBlank { "not signed in" }}")
+            appendLine("Active Model A: ${snap.modelA.provider.displayName} / ${snap.modelA.modelId}")
+            appendLine("Active Model B: ${snap.modelB.provider.displayName} / ${snap.modelB.modelId}")
+            appendLine("Dual Mode: ${snap.dualMode.name} | Free Fallback: ${snap.freeFallbackEnabled} | Agent Tools: ${snap.autoTools}")
+            appendLine("Google Drive: ${if (snap.drive.connected) "CONNECTED (${snap.drive.lastSyncLabel})" else "NOT CONNECTED"}")
+            appendLine("Live Computer URL: ${snap.lastComputerUrl}")
+            appendLine("Chat Messages Stored: ${snap.messages.size}")
+            appendLine("\nConfigured AI Providers:")
+            appendLine(providerSummary)
+            appendLine("\nConnected Apps:")
+            appendLine(appSummary)
+            appendLine("\nLiving Memory Files:")
+            appendLine(memorySummary)
+            appendLine("\nRecent Shell Commands (${snap.shellHistory.size}):")
+            snap.shellHistory.takeLast(5).forEach { s ->
+                appendLine("- [${s.modeLabel} exit=${s.exitCode}] $ ${s.command}")
+            }
+        }
+    }
+
+    private fun buildAgentCapabilitiesPrompt(): String {
+        val snap = _ui.value
+        val connected = snap.connectors.values.filter { it.enabled || it.token.isNotBlank() || it.extraValue.isNotBlank() }
+        val connLine = if (connected.isEmpty()) "none" else connected.joinToString(", ") { "${it.type.title} (${it.status})" }
+        return """
+
+[FULL APP AGENT CONTROL ENABLED]
+You can control the entire Model Trainer app using these exact tags:
+- [[SCAN_APP]] -> Scan all providers, models, connected apps, Drive, memory files, shell logs & live browser URL.
+- [[SYNC_APPS]] -> Live-sync all configured connected apps now.
+- [[COLAB]]python_code[[/COLAB]] -> Run Python/training code directly on the connected Google Colab GPU bridge (or auto-export .ipynb & open Colab in Live Computer).
+- [[SHELL]]bash_command[[/SHELL]] -> Execute inside the embedded PRoot + Alpine Linux shell.
+- [[BROWSER]]https://url[[/BROWSER]] -> Open and drive the in-app Chrome-like browser & Live Computer preview.
+- [[NAVIGATE]]trainer|shell|browser|connect|models|memory[[/NAVIGATE]] -> Switch the app screen.
+Current Connected Apps: $connLine
+Current Google Drive: ${if (snap.drive.connected) "CONNECTED" else "DISCONNECTED"}
+Current Live Computer URL: ${snap.lastComputerUrl}
+""".trimIndent()
     }
 
     fun setShowDriveDialog(show: Boolean) {
@@ -484,26 +623,27 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
         primary: ModelSlot,
         systemPrompt: String,
         conversation: List<Pair<String, String>>,
-        temperature: Float
+        temperature: Float,
+        imageUrls: List<String> = emptyList()
     ): Triple<String, Long, String> {
         val snap = _ui.value
         val candidates = buildList {
-            add(primary.provider to primary.modelId)
+            if (snap.providers[primary.provider]?.isConfigured == true) add(primary.provider to primary.modelId)
             if (snap.autoFallback) {
                 FREE_MODELS_CATALOG.forEach { entry ->
                     val cfg = snap.providers[entry.provider]
-                    if (cfg?.isConfigured == true && (entry.provider != primary.provider || entry.modelId != primary.modelId)) {
+                    if (cfg?.isConfigured == true && !entry.provider.keyOptional && (entry.provider != primary.provider || entry.modelId != primary.modelId)) {
                         add(entry.provider to entry.modelId)
                     }
                 }
             }
         }.distinct()
 
-        var lastError = "No configured providers available."
+        var lastError = "No API key added yet. Open Models tab or paste an API key (nvapi-, gsk_, sk-or-...) in Shell."
         for ((idx, pair) in candidates.withIndex()) {
             val (prov, modelId) = pair
             val cfg = snap.providers[prov] ?: ProviderConfig(prov)
-            val res = client.chatCompletion(cfg, modelId, systemPrompt, conversation, temperature)
+            val res = client.chatCompletion(cfg, modelId, systemPrompt, conversation, imageUrls, temperature)
             if (res.isSuccess) {
                 val (txt, ms) = res.getOrThrow()
                 val label = if (idx == 0) "${prov.displayName} · ${ms}ms" else "FALLBACK → ${prov.displayName} ($modelId) · ${ms}ms"
@@ -569,19 +709,75 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
         if (urlMatch != null) {
             val url = urlMatch.groupValues[1].trim()
             appendMessage(ChatEntry(role = "tool", badge = "AUTO TOOL · SECURE BROWSER", content = "Opened: $url"))
-            _ui.update { it.copy(pendingBrowserUrl = url) }
+            _ui.update { it.copy(pendingBrowserUrl = url, lastComputerUrl = url) }
+        }
+        // 5. Direct [[COLAB]] execution hook (runs on Colab Bridge or auto-opens Colab + exports .ipynb)
+        val colabTagRegex = Regex("\[\[COLAB\]\]([\s\S]*?)\[\[/COLAB\]\]")
+        for (match in colabTagRegex.findAll(text)) {
+            val code = match.groupValues[1].trim()
+            if (code.isEmpty()) continue
+            val cCfg = _ui.value.connectors[ConnectorType.COLAB_TUNNEL]
+            if (cCfg != null && cCfg.extraValue.isNotBlank()) {
+                val res = colabExecutor.runRemotePython(cCfg.extraValue, cCfg.token, code)
+                res.onSuccess { out ->
+                    appendMessage(ChatEntry(role = "tool", badge = "COLAB SESSION EXECUTED", content = out.take(2200)))
+                }.onFailure { err ->
+                    appendMessage(ChatEntry(role = "tool", badge = "COLAB BRIDGE ERROR", content = err.message ?: "Failed"))
+                }
+            } else {
+                val nbJson = colabExecutor.buildNotebookJson("model_trainer_job.ipynb", code)
+                val drv = _ui.value.drive
+                if (drv.connected && drv.folderId.isNotBlank()) {
+                    driveSync.uploadJsonFile(drv.accessToken, drv.folderId, "model_trainer_job.ipynb", nbJson)
+                }
+                _ui.update { it.copy(pendingBrowserUrl = "https://colab.research.google.com", lastComputerUrl = "https://colab.research.google.com") }
+                appendMessage(
+                    ChatEntry(
+                        role = "tool",
+                        badge = "COLAB SESSION READY",
+                        content = "Opened Google Colab in Live Computer. Paste your Colab Bridge URL in Connect -> Google Colab Tunnel for silent remote GPU runs."
+                    )
+                )
+            }
+        }
+
+        // 6. Full app scan hook [[SCAN_APP]]
+        if (text.contains("[[SCAN_APP]]")) {
+            val report = buildFullAppScanReport()
+            appendMessage(ChatEntry(role = "tool", badge = "FULL APP SCAN", content = report))
+        }
+
+        // 7. Live sync connected apps hook [[SYNC_APPS]]
+        if (text.contains("[[SYNC_APPS]]")) {
+            syncAllConnectors()
+            appendMessage(ChatEntry(role = "tool", badge = "CONNECTORS SYNC", content = "Triggered live sync across all connected apps."))
+        }
+
+        // 8. App navigation hook [[NAVIGATE]]
+        val navRegex = Regex("\[\[NAVIGATE\]\]\s*([a-zA-Z]+)\s*\[\[/NAVIGATE\]\]")
+        navRegex.find(text)?.let { m ->
+            when (m.groupValues[1].lowercase()) {
+                "trainer", "chat" -> _ui.update { it.copy(pendingTabIndex = 0) }
+                "shell", "terminal" -> _ui.update { it.copy(pendingTabIndex = 1) }
+                "browser", "chrome" -> _ui.update { it.copy(pendingTabIndex = 2) }
+                "connect", "connectors", "apps" -> _ui.update { it.copy(pendingTabIndex = 3) }
+                "models", "settings" -> _ui.update { it.copy(pendingTabIndex = 4) }
+                "memory" -> _ui.update { it.copy(pendingOpenMemory = true) }
+            }
         }
     }
 
-    fun sendPrompt(rawText: String) {
-        val prompt = rawText.trim()
-        if (prompt.isEmpty() || _ui.value.isGenerating) return
+    fun sendPrompt(rawText: String, attachments: List<ChatAttachment> = emptyList()) {
+        val textAttachments = attachments.filter { !it.isImage }.joinToString("\n\n") { "FILE: ${it.name}\n```\n${it.textContent.take(6000)}\n```" }
+        val imageUrls = attachments.filter { it.isImage }.map { it.base64DataUrl }
+        val prompt = listOf(rawText.trim(), textAttachments).filter { it.isNotBlank() }.joinToString("\n\n")
+        if ((prompt.isEmpty() && imageUrls.isEmpty()) || _ui.value.isGenerating) return
 
         inspectAndAutoFetchKeysFromText(prompt)
 
         val snap = _ui.value
         val memoryBlock = memoryManager.buildPromptContext()
-        appendMessage(ChatEntry(role = "user", badge = "YOU", content = prompt))
+        appendMessage(ChatEntry(role = "user", badge = "YOU", content = rawText.trim().ifBlank { "Analyze attached media/files." }, attachmentNames = attachments.map { it.name }))
         val history = buildConversationHistory()
         _ui.update {
             it.copy(
@@ -595,8 +791,8 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
             when (snap.dualMode) {
                 DualMode.PARALLEL -> {
                     val sysB = snap.systemPrompt + memoryBlock + "\n[ROLE: MODEL B · OPTIMIZER] Verify VRAM/CUDA safety and return concrete fixes."
-                    val defA = async { runCatching { callWithFallback(snap.modelA, sysA, history, snap.temperature) } }
-                    val defB = async { runCatching { callWithFallback(snap.modelB, sysB, history, snap.temperature) } }
+                    val defA = async { runCatching { callWithFallback(snap.modelA, sysA, history, snap.temperature, imageUrls) } }
+                    val defB = async { runCatching { callWithFallback(snap.modelB, sysB, history, snap.temperature, imageUrls) } }
                     val rA = defA.await()
                     val rB = defB.await()
                     rA.fold(
@@ -613,7 +809,7 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
                     _ui.update { it.copy(isGenerating = false, statusLine = "Parallel complete") }
                 }
                 DualMode.SINGLE -> {
-                    val rA = runCatching { callWithFallback(snap.modelA, sysA, history, snap.temperature) }
+                    val rA = runCatching { callWithFallback(snap.modelA, sysA, history, snap.temperature, imageUrls) }
                     rA.fold(
                         onSuccess = { (txt, ms, badge) ->
                             appendMessage(ChatEntry(role = "model_a", badge = "A · $badge", content = txt, latencyMs = ms))
@@ -624,7 +820,7 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
                     _ui.update { it.copy(isGenerating = false, statusLine = "Ready") }
                 }
                 DualMode.VERIFY -> {
-                    val rA = runCatching { callWithFallback(snap.modelA, sysA, history, snap.temperature) }
+                    val rA = runCatching { callWithFallback(snap.modelA, sysA, history, snap.temperature, imageUrls) }
                     val (txtA, msA, badgeA) = rA.getOrElse { err ->
                         appendMessage(ChatEntry(role = "system", badge = "MODEL A ERROR", content = err.message ?: "Failed"))
                         _ui.update { it.copy(isGenerating = false, statusLine = "Model A error") }

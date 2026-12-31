@@ -1,33 +1,34 @@
 package dev.modeltrainer.app.ui
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-// Super Ultra Vibrant Aurora Theme (rich royal sapphire + violet + electric cyan — NOT black!)
-val ObsidianBg = Color(0xFF131B4D)      // Deep luminous royal sapphire backdrop
-val SlateSurface = Color(0xFF1E2972)    // Vibrant indigo nav / input surface
-val SlateCard = Color(0xFF28358C)       // Elevated electric royal-blue card
-val BorderSubtle = Color(0xFF4F6BFF)    // Glowing royal-periwinkle border
-val CyanPrimary = Color(0xFF22D3EE)     // Electric aqua cyan
-val BlueAccent = Color(0xFF60A5FA)      // Vivid sky sapphire
-val VioletAccent = Color(0xFFC084FC)    // Ultra neon amethyst
-val EmeraldOk = Color(0xFF34D399)       // Crisp emerald green
-val AmberWarn = Color(0xFFFCD34D)       // Bright solar gold
-val RoseErr = Color(0xFFFB7185)         // Aurora coral rose
-val TextPrimary = Color(0xFFFFFFFF)     // Pure crisp white
-val TextMuted = Color(0xFFC7D2FE)       // Soft lavender-ice secondary
+// Pure White Light Theme (high-contrast, crisp, zero black)
+val ObsidianBg = Color(0xFFFFFFFF)      // Pure crisp white background
+val SlateSurface = Color(0xFFF8FAFC)    // Soft cool-white nav / input surface
+val SlateCard = Color(0xFFF1F5F9)       // Subtle slate-white elevated card
+val BorderSubtle = Color(0xFFCBD5E1)    // Clean light slate border
+val CyanPrimary = Color(0xFF2563EB)     // Vibrant royal blue primary accent
+val BlueAccent = Color(0xFF0284C7)      // Crisp sky blue secondary accent
+val VioletAccent = Color(0xFF7C3AED)    // Rich violet accent
+val EmeraldOk = Color(0xFF059669)       // Readable emerald green
+val AmberWarn = Color(0xFFD97706)       // Readable amber
+val RoseErr = Color(0xFFDC2626)         // Crisp coral red
+val TextPrimary = Color(0xFF0F172A)     // Sharp dark navy-charcoal text
+val TextMuted = Color(0xFF475569)       // Clean muted slate secondary text
 
-private val UltraScheme = darkColorScheme(
+private val LightWhiteScheme = lightColorScheme(
     primary = CyanPrimary,
     secondary = VioletAccent,
     tertiary = EmeraldOk,
     background = ObsidianBg,
     surface = SlateSurface,
     surfaceVariant = SlateCard,
-    onPrimary = Color(0xFF0A1238),
-    onSecondary = Color(0xFF1E0836),
+    onPrimary = Color.White,
+    onSecondary = Color.White,
+    onTertiary = Color.White,
     onBackground = TextPrimary,
     onSurface = TextPrimary,
     onSurfaceVariant = TextMuted,
@@ -37,7 +38,7 @@ private val UltraScheme = darkColorScheme(
 @Composable
 fun ModelTrainerTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = UltraScheme,
+        colorScheme = LightWhiteScheme,
         content = content
     )
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -67,6 +68,7 @@ fun ShellScreen(vm: TrainerViewModel, onSendErrorToTrainer: (String) -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianBg)
+            .imePadding()
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Row(
@@ -198,7 +200,7 @@ fun ShellScreen(vm: TrainerViewModel, onSendErrorToTrainer: (String) -> Unit) {
                 Button(
                     onClick = { vm.stopShellCommand() },
                     modifier = Modifier.weight(1.1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = RoseErr, contentColor = ObsidianBg)
+                    colors = ButtonDefaults.buttonColors(containerColor = RoseErr, contentColor = androidx.compose.ui.graphics.Color.White)
                 ) {
                     Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -209,7 +211,7 @@ fun ShellScreen(vm: TrainerViewModel, onSendErrorToTrainer: (String) -> Unit) {
                     onClick = { vm.inspectAndAutoFetchKeysFromText(commandText); vm.runShellCommand(commandText) },
                     enabled = commandText.isNotBlank(),
                     modifier = Modifier.weight(1.1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = ObsidianBg)
+                    colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = androidx.compose.ui.graphics.Color.White)
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))

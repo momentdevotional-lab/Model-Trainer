@@ -50,7 +50,7 @@ fun AuthScreen(
     var password by remember { mutableStateOf("") }
 
     val auroraBg = Brush.verticalGradient(
-        colors = listOf(Color(0xFF1A1E66), Color(0xFF131B4D), Color(0xFF0E3460))
+        colors = listOf(Color(0xFFFFFFFF), Color(0xFFF8FAFC), Color(0xFFEFF6FF))
     )
 
     Column(
@@ -143,7 +143,7 @@ fun AuthScreen(
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isSignUp) VioletAccent else CyanPrimary,
-                        contentColor = ObsidianBg
+                        contentColor = androidx.compose.ui.graphics.Color.White
                     ),
                     shape = RoundedCornerShape(14.dp)
                 ) {

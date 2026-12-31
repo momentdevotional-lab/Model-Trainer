@@ -133,7 +133,7 @@ fun MemoryScreen(vm: TrainerViewModel, onBack: () -> Unit) {
         Button(
             onClick = { vm.saveMemoryFile(selectedFile, draft) },
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = EmeraldOk, contentColor = ObsidianBg)
+            colors = ButtonDefaults.buttonColors(containerColor = EmeraldOk, contentColor = androidx.compose.ui.graphics.Color.White)
         ) {
             Icon(Icons.Rounded.Save, contentDescription = null)
             Text("  Save $selectedFile (+ Auto-Sync Drive)", fontWeight = FontWeight.Bold)

@@ -125,7 +125,7 @@ fun ModelPickerDialog(
                             if (customModel.isNotBlank()) onSelect(customProvider, customModel.trim())
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldOk, contentColor = ObsidianBg)
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldOk, contentColor = androidx.compose.ui.graphics.Color.White)
                     ) {
                         Text("Use This Model", fontWeight = FontWeight.Bold)
                     }

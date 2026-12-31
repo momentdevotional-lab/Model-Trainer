@@ -3,9 +3,14 @@ package dev.modeltrainer.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import android.graphics.Color as AndroidColor
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -48,7 +53,7 @@ import dev.modeltrainer.app.ui.TrainerViewModel
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.light(AndroidColor.WHITE, AndroidColor.WHITE), navigationBarStyle = SystemBarStyle.light(AndroidColor.WHITE, AndroidColor.WHITE))
         setContent {
             ModelTrainerTheme {
                 ModelTrainerRoot()
@@ -57,6 +62,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ModelTrainerRoot(vm: TrainerViewModel = viewModel()) {
     val state by vm.ui.collectAsState()
@@ -74,14 +80,25 @@ private fun ModelTrainerRoot(vm: TrainerViewModel = viewModel()) {
     var showMemory by remember { mutableStateOf(false) }
     var pendingBrowserUrl by remember { mutableIntStateOf(0) }
     var browserStartUrl by remember { mutableStateOf("https://colab.research.google.com") }
+    val keyboardOpen = WindowInsets.isImeVisible
+
+    LaunchedEffect(state.pendingTabIndex, state.pendingOpenMemory) {
+        val tab = state.pendingTabIndex
+        if (tab != null && tab in 0..4) {
+            showMemory = false
+            selectedTab = tab
+            vm.consumePendingNavigation()
+        } else if (state.pendingOpenMemory) {
+            showMemory = true
+            vm.consumePendingNavigation()
+        }
+    }
 
     LaunchedEffect(state.pendingBrowserUrl) {
         val url = state.pendingBrowserUrl
         if (!url.isNullOrBlank()) {
             browserStartUrl = url
             pendingBrowserUrl++
-            showMemory = false
-            selectedTab = 2
             vm.consumePendingBrowserUrl()
         }
     }
@@ -89,10 +106,10 @@ private fun ModelTrainerRoot(vm: TrainerViewModel = viewModel()) {
     Scaffold(
         containerColor = ObsidianBg,
         bottomBar = {
-            if (!showMemory) {
+            if (!showMemory && !keyboardOpen) {
                 NavigationBar(containerColor = SlateSurface) {
                     val colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = ObsidianBg,
+                        selectedIconColor = androidx.compose.ui.graphics.Color.White,
                         selectedTextColor = CyanPrimary,
                         indicatorColor = CyanPrimary,
                         unselectedIconColor = TextMuted,
