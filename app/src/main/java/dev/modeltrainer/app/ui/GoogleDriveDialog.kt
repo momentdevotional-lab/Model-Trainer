@@ -162,7 +162,7 @@ fun GoogleDriveConnectDialog(
                 Button(
                     onClick = onSyncNow,
                     enabled = !state.isSyncing,
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldOk, contentColor = ObsidianBg)
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldOk, contentColor = androidx.compose.ui.graphics.Color.White)
                 ) {
                     Text(if (state.isSyncing) "Syncing..." else "Sync Now", fontWeight = FontWeight.Bold)
                 }
@@ -170,7 +170,7 @@ fun GoogleDriveConnectDialog(
                 Button(
                     onClick = { onConnect(tokenInput, clientIdInput) },
                     enabled = tokenInput.isNotBlank() && !state.isSyncing,
-                    colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = ObsidianBg)
+                    colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = androidx.compose.ui.graphics.Color.White)
                 ) {
                     Text(if (state.isSyncing) "Connecting..." else "Connect Drive", fontWeight = FontWeight.Bold)
                 }

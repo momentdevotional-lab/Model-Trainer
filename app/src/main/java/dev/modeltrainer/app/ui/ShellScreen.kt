@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +30,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -65,6 +68,7 @@ fun ShellScreen(vm: TrainerViewModel, onSendErrorToTrainer: (String) -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianBg)
+            .imePadding()
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Row(
@@ -74,15 +78,15 @@ fun ShellScreen(vm: TrainerViewModel, onSendErrorToTrainer: (String) -> Unit) {
         ) {
             Column {
                 Text(
-                    text = "TURBO PASTE SHELL",
+                    text = "ALPINE PROOT SHELL",
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
                     letterSpacing = 0.8.sp
                 )
                 Text(
-                    text = "$lineCount lines · ${commandText.length} chars · auto-detects bash/Python",
-                    color = TextMuted,
+                    text = "${state.alpineStatus} · $lineCount lines",
+                    color = if (state.alpineReady) EmeraldOk else AmberWarn,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace
                 )
@@ -92,11 +96,31 @@ fun ShellScreen(vm: TrainerViewModel, onSendErrorToTrainer: (String) -> Unit) {
             }
         }
 
+        // Sandbox Mode Toggle
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FilterChip(
+                selected = state.useAlpineSandbox,
+                onClick = { vm.setUseAlpineSandbox(true) },
+                label = { Text("PRoot + Alpine Linux", fontSize = 10.sp) },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = EmeraldOk, selectedLabelColor = ObsidianBg)
+            )
+            FilterChip(
+                selected = !state.useAlpineSandbox,
+                onClick = { vm.setUseAlpineSandbox(false) },
+                label = { Text("Android /system/bin/sh", fontSize = 10.sp) },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = CyanPrimary, selectedLabelColor = ObsidianBg)
+            )
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(vertical = 8.dp),
+                .padding(vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             TrainingPrompts.SHELL_SNIPPETS.forEach { (label, snippet) ->
@@ -114,7 +138,7 @@ fun ShellScreen(vm: TrainerViewModel, onSendErrorToTrainer: (String) -> Unit) {
             onValueChange = { commandText = it },
             placeholder = {
                 Text(
-                    "Paste ANY bash, Python, or Google Colab code block here (no length limit)...",
+                    "Paste ANY Alpine Linux / bash / Python / Colab code block...",
                     color = TextMuted,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 12.sp
@@ -126,9 +150,7 @@ fun ShellScreen(vm: TrainerViewModel, onSendErrorToTrainer: (String) -> Unit) {
                 fontSize = 12.sp,
                 lineHeight = 17.sp
             ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(175.dp),
+            modifier = Modifier.fillMaxWidth().height(165.dp),
             shape = RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = CyanPrimary,
@@ -140,15 +162,13 @@ fun ShellScreen(vm: TrainerViewModel, onSendErrorToTrainer: (String) -> Unit) {
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 onClick = {
                     val clip = clipboard.getText()?.text.orEmpty()
                     if (clip.isNotEmpty()) {
                         commandText = if (commandText.isEmpty()) clip else "$commandText\n$clip"
+                        vm.inspectAndAutoFetchKeysFromText(clip)
                     }
                 },
                 modifier = Modifier.weight(1f),
@@ -166,21 +186,21 @@ fun ShellScreen(vm: TrainerViewModel, onSendErrorToTrainer: (String) -> Unit) {
                     } else {
                         "%%bash\n$commandText"
                     }
-                    clipboard.setText(AnnotatedString(colabFormatted))
+                    clipboard.setText(AnnotatedString(dev.modeltrainer.app.data.ColabExecutor.COLAB_BRIDGE_CELL))
                 },
                 modifier = Modifier.weight(1.1f),
                 border = BorderStroke(1.dp, BorderSubtle)
             ) {
                 Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = AmberWarn, modifier = Modifier.size(15.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Colab", color = TextPrimary, fontSize = 12.sp)
+                Text("Bridge", color = TextPrimary, fontSize = 12.sp)
             }
 
             if (state.isRunningShell) {
                 Button(
                     onClick = { vm.stopShellCommand() },
                     modifier = Modifier.weight(1.1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = RoseErr, contentColor = ObsidianBg)
+                    colors = ButtonDefaults.buttonColors(containerColor = RoseErr, contentColor = androidx.compose.ui.graphics.Color.White)
                 ) {
                     Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -188,10 +208,10 @@ fun ShellScreen(vm: TrainerViewModel, onSendErrorToTrainer: (String) -> Unit) {
                 }
             } else {
                 Button(
-                    onClick = { vm.runShellCommand(commandText) },
+                    onClick = { vm.inspectAndAutoFetchKeysFromText(commandText); vm.runShellCommand(commandText) },
                     enabled = commandText.isNotBlank(),
                     modifier = Modifier.weight(1.1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = ObsidianBg)
+                    colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = androidx.compose.ui.graphics.Color.White)
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -222,10 +242,7 @@ fun ShellScreen(vm: TrainerViewModel, onSendErrorToTrainer: (String) -> Unit) {
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(state.shellHistory, key = { it.id }) { item ->
                 Card(
                     colors = CardDefaults.cardColors(containerColor = SlateCard),

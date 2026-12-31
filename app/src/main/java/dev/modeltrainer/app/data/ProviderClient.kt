@@ -14,9 +14,9 @@ import java.util.concurrent.TimeUnit
 class ProviderClient {
     private val http = OkHttpClient.Builder()
         .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(90, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(25, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .build()
 
@@ -53,9 +53,7 @@ class ProviderClient {
 
             http.newCall(reqBuilder.build()).execute().use { resp ->
                 val bodyStr = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) {
-                    error("HTTP ${resp.code}: ${bodyStr.take(220)}")
-                }
+                if (!resp.isSuccessful) error("HTTP ${resp.code}: ${bodyStr.take(200)}")
                 val models = mutableListOf<String>()
                 if (bodyStr.trimStart().startsWith("[")) {
                     val arr = JSONArray(bodyStr)
@@ -89,7 +87,8 @@ class ProviderClient {
         config: ProviderConfig,
         modelId: String,
         systemPrompt: String,
-        userMessage: String,
+        conversation: List<Pair<String, String>>,
+        imageDataUrls: List<String> = emptyList(),
         temperature: Float = 0.15f,
         maxTokens: Int = 2048
     ): Result<Pair<String, Long>> = withContext(Dispatchers.IO) {
@@ -104,18 +103,22 @@ class ProviderClient {
                     require(config.apiKey.isNotBlank()) { "Cloudflare API Token missing." }
                     Triple(
                         "$base/accounts/${config.accountId.trim()}/ai/v1/chat/completions",
-                        buildOpenAiPayload(modelId, systemPrompt, userMessage, temperature, maxTokens),
+                        buildOpenAiPayload(modelId, systemPrompt, conversation, imageDataUrls, temperature, maxTokens),
                         false
                     )
                 }
                 ProviderProtocol.ANTHROPIC -> {
                     require(config.apiKey.isNotBlank()) { "Anthropic API key missing." }
+                    val msgs = JSONArray()
+                    conversation.forEach { (r, c) ->
+                        msgs.put(JSONObject().put("role", if (r == "assistant") "assistant" else "user").put("content", c))
+                    }
                     val obj = JSONObject()
                         .put("model", modelId.trim())
                         .put("max_tokens", maxTokens)
                         .put("temperature", temperature.toDouble())
                         .put("system", systemPrompt)
-                        .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", userMessage)))
+                        .put("messages", msgs)
                     Triple("$base/messages", obj, true)
                 }
                 ProviderProtocol.OPENAI_COMPAT -> {
@@ -124,7 +127,7 @@ class ProviderClient {
                     }
                     Triple(
                         "$base/chat/completions",
-                        buildOpenAiPayload(modelId, systemPrompt, userMessage, temperature, maxTokens),
+                        buildOpenAiPayload(modelId, systemPrompt, conversation, imageDataUrls, temperature, maxTokens),
                         false
                     )
                 }
@@ -143,9 +146,7 @@ class ProviderClient {
 
             http.newCall(reqBuilder.build()).execute().use { resp ->
                 val bodyStr = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) {
-                    error("HTTP ${resp.code}: ${bodyStr.take(280)}")
-                }
+                if (!resp.isSuccessful) error("HTTP ${resp.code}: ${bodyStr.take(240)}")
                 val root = JSONObject(bodyStr)
                 val text = if (isAnthropic) {
                     val contentArr = root.optJSONArray("content") ?: JSONArray()
@@ -170,13 +171,28 @@ class ProviderClient {
     private fun buildOpenAiPayload(
         modelId: String,
         systemPrompt: String,
-        userMessage: String,
+        conversation: List<Pair<String, String>>,
+        imageDataUrls: List<String>,
         temperature: Float,
         maxTokens: Int
     ): JSONObject {
-        val messages = JSONArray()
-            .put(JSONObject().put("role", "system").put("content", systemPrompt))
-            .put(JSONObject().put("role", "user").put("content", userMessage))
+        val messages = JSONArray().put(JSONObject().put("role", "system").put("content", systemPrompt))
+        conversation.forEachIndexed { idx, (role, content) ->
+            val isLastUser = (idx == conversation.lastIndex && role == "user" && imageDataUrls.isNotEmpty())
+            if (isLastUser) {
+                val parts = JSONArray().put(JSONObject().put("type", "text").put("text", content))
+                imageDataUrls.forEach { dataUrl ->
+                    parts.put(
+                        JSONObject()
+                            .put("type", "image_url")
+                            .put("image_url", JSONObject().put("url", dataUrl))
+                    )
+                }
+                messages.put(JSONObject().put("role", "user").put("content", parts))
+            } else {
+                messages.put(JSONObject().put("role", role).put("content", content))
+            }
+        }
         return JSONObject()
             .put("model", modelId.trim())
             .put("messages", messages)

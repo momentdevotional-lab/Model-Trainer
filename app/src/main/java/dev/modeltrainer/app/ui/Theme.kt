@@ -1,29 +1,34 @@
 package dev.modeltrainer.app.ui
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-val ObsidianBg = Color(0xFF060B14)
-val SlateSurface = Color(0xFF0E1628)
-val SlateCard = Color(0xFF142038)
-val BorderSubtle = Color(0xFF223354)
-val CyanPrimary = Color(0xFF38BDF8)
-val BlueAccent = Color(0xFF0EA5E9)
-val EmeraldOk = Color(0xFF34D399)
-val AmberWarn = Color(0xFFFBBF24)
-val RoseErr = Color(0xFFFB7185)
-val TextPrimary = Color(0xFFF1F5F9)
-val TextMuted = Color(0xFF94A3B8)
+// Pure White Light Theme (high-contrast, crisp, zero black)
+val ObsidianBg = Color(0xFFFFFFFF)      // Pure crisp white background
+val SlateSurface = Color(0xFFF8FAFC)    // Soft cool-white nav / input surface
+val SlateCard = Color(0xFFF1F5F9)       // Subtle slate-white elevated card
+val BorderSubtle = Color(0xFFCBD5E1)    // Clean light slate border
+val CyanPrimary = Color(0xFF2563EB)     // Vibrant royal blue primary accent
+val BlueAccent = Color(0xFF0284C7)      // Crisp sky blue secondary accent
+val VioletAccent = Color(0xFF7C3AED)    // Rich violet accent
+val EmeraldOk = Color(0xFF059669)       // Readable emerald green
+val AmberWarn = Color(0xFFD97706)       // Readable amber
+val RoseErr = Color(0xFFDC2626)         // Crisp coral red
+val TextPrimary = Color(0xFF0F172A)     // Sharp dark navy-charcoal text
+val TextMuted = Color(0xFF475569)       // Clean muted slate secondary text
 
-private val DarkScheme = darkColorScheme(
+private val LightWhiteScheme = lightColorScheme(
     primary = CyanPrimary,
-    secondary = BlueAccent,
+    secondary = VioletAccent,
+    tertiary = EmeraldOk,
     background = ObsidianBg,
     surface = SlateSurface,
     surfaceVariant = SlateCard,
-    onPrimary = ObsidianBg,
+    onPrimary = Color.White,
+    onSecondary = Color.White,
+    onTertiary = Color.White,
     onBackground = TextPrimary,
     onSurface = TextPrimary,
     onSurfaceVariant = TextMuted,
@@ -33,7 +38,7 @@ private val DarkScheme = darkColorScheme(
 @Composable
 fun ModelTrainerTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = DarkScheme,
+        colorScheme = LightWhiteScheme,
         content = content
     )
 }
