@@ -520,7 +520,7 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
 
         // 1. Run Python training code directly on linked Google Colab GPU bridge if present
         val colabCfg = _ui.value.connectors[ConnectorType.COLAB_TUNNEL]
-        val pyBlockRegex = Regex("```python\s*([\s\S]*?)```")
+        val pyBlockRegex = Regex("```python\\s*([\\s\\S]*?)```")
         if (colabCfg != null && colabCfg.extraValue.isNotBlank() && colabCfg.enabled) {
             val pyMatch = pyBlockRegex.find(text)
             if (pyMatch != null) {
@@ -548,7 +548,7 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         // 3. Autonomous Alpine/PRoot shell execution
-        val shellRegex = Regex("\[\[SHELL\]\]([\s\S]*?)\[\[/SHELL\]\]")
+        val shellRegex = Regex("\\[\\[SHELL\\]\\]([\\s\\S]*?)\\[\\[/SHELL\\]\\]")
         for (match in shellRegex.findAll(text)) {
             val cmd = match.groupValues[1].trim()
             if (cmd.isNotEmpty()) {
@@ -564,7 +564,7 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         // 4. Autonomous Secure Browser launch
-        val browserRegex = Regex("\[\[BROWSER\]\](https?://[^\s\]]+)\[\[/BROWSER\]\]")
+        val browserRegex = Regex("\\[\\[BROWSER\\]\\](https?://[^\\s\\]]+)\\[\\[/BROWSER\\]\\]")
         val urlMatch = browserRegex.find(text)
         if (urlMatch != null) {
             val url = urlMatch.groupValues[1].trim()
@@ -702,10 +702,10 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
             }
             val code = process.waitFor()
             activeShellProcess = null
-            ShellEntry(cmd, sb.toString().ifBlank { "(no output)" }, code, System.currentTimeMillis() - started, modeLabel)
+            ShellEntry(command = cmd, output = sb.toString().ifBlank { "(no output)" }, exitCode = code, elapsedMs = System.currentTimeMillis() - started, modeLabel = modeLabel)
         }.getOrElse { err ->
             activeShellProcess = null
-            ShellEntry(cmd, "Execution error: ${err.message}", -1, System.currentTimeMillis() - started, modeLabel)
+            ShellEntry(command = cmd, output = "Execution error: ${err.message}", exitCode = -1, elapsedMs = System.currentTimeMillis() - started, modeLabel = modeLabel)
         }
         _ui.update { it.copy(shellHistory = listOf(entry) + it.shellHistory) }
         entry
